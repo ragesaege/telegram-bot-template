@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  POSTGRES_HOST: 127.0.0.1
+  POSTGRES_PORT: 5432
+  POSTGRES_USER: tgbot
+  POSTGRES_PASSWORD: ci
+  PYTHONUTF8: 1
+
+jobs:
+  backend:
+    name: Сервер и бот
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres: &postgres
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tgbot
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: tgbot_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U tgbot -d tgbot_test"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - name: Миграции совпадают с моделями
+        env:
+          POSTGRES_DB: tgbot_migrations
+          PGPASSWORD: ci
+        run: |
+          createdb -h 127.0.0.1 -U tgbot tgbot_migrations
+          alembic upgrade head
+          alembic check
+          alembic downgrade base
+      # Пропущенный тест здесь ошибка: значит, окружение собрано не полностью
+      - name: Тесты
+        run: |
+          python -m pytest tests --ignore-glob="*_e2e.py" -rs | tee result.txt
+          ! grep -q skipped result.txt
+
+  panel:
+    name: Панель
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend/admin
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/admin/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build:app
+
+  browser:
+    name: Браузерные тесты
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres: *postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/admin/package-lock.json
+      - run: npm ci
+        working-directory: frontend/admin
+      - run: pip install -r requirements-dev.txt && playwright install --with-deps chromium
+        working-directory: backend
+      - name: Тесты
+        working-directory: backend
+        run: |
+          python -m pytest tests/*_e2e.py -rs | tee result.txt
+          ! grep -q skipped result.txt
+
+  server:
+    name: Сборка и скрипты сервера
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck --severity=warning ops/*.sh
+      - name: Состав контейнеров
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+      - run: docker build backend
+      - run: docker build frontend/admin

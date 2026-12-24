@@ -1,0 +1,11 @@
+-r requirements.txt
+
+# Тесты. Тесты моделей и
+# выдачи доступов идут против настоящего PostgreSQL — SQLite здесь
+# бесполезен, частичные уникальные индексы и JSONB он не умеет.
+pytest==8.3.4
+# 0.26 — первая, где есть asyncio_default_test_loop_scope из pytest.ini
+pytest-asyncio==0.26.0
+httpx==0.28.1
+# Браузерные тесты. Сам браузер: playwright install chromium
+playwright==1.66.1

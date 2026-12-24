@@ -1,0 +1,37 @@
+name: Ошибка в шаблоне
+description: Что-то работает не так, как описано
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Это обсуждение видят все. Не вставляйте сюда токен бота, ключи оплаты, пароли, файл `.env` и данные покупателей.
+
+        Сначала попросите Codex разобраться: «Бот не отвечает, разберись». Чаще всего дело в настройках.
+  - type: textarea
+    id: what
+    attributes:
+      label: Что случилось
+      description: Что вы сделали, чего ждали и что вышло.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Как повторить
+      placeholder: |
+        1. Открыть раздел «Рассылки»
+        2. …
+  - type: textarea
+    id: logs
+    attributes:
+      label: Состояние сервера
+      description: Вывод `ops/server.sh status` и `ops/server.sh logs`. Секреты в них скрыты, но проверьте перед отправкой.
+      render: text
+  - type: checkboxes
+    id: safe
+    attributes:
+      label: Перед отправкой
+      options:
+        - label: В тексте и на снимках нет токенов, ключей, паролей и данных покупателей
+          required: true

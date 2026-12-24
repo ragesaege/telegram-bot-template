@@ -1,0 +1,27 @@
+# Проект пишется на Windows, а работает на Linux.
+#
+# Скрипты обязаны иметь окончания строк LF: с CRLF Linux читает первую
+# строку как "#!/bin/sh\r" и отвечает "bad interpreter" — файл выглядит
+# нормальным, а не запускается. То же касается Dockerfile и конфигов,
+# которые читают программы внутри контейнера.
+* text=auto eol=lf
+
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.py text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.js text eol=lf
+*.md text eol=lf
+*.ini text eol=lf
+.env.example text eol=lf
+
+# Двоичные файлы трогать нельзя — перенос строк в них ничего не значит,
+# а замена испортит содержимое
+*.png binary
+*.jpg binary
+*.ico binary
+*.xlsx binary
+*.gz binary

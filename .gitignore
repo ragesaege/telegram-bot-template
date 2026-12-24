@@ -1,0 +1,35 @@
+# Настройки установки: домен, владельцы, пароль к базе
+.env
+.env.local
+.env.*
+!.env.example
+
+# Ключ шифрования подключений
+secrets/
+
+# Служебные записи ops/server.sh: журнал операции, прошлая версия
+state/
+
+# Окружения и кеши
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Фронтенды
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Локальные артефакты
+backups/
+*.log
+*.xlsx
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/

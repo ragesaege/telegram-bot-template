@@ -1,0 +1,42 @@
+# Прямые зависимости. Точные версии всего дерева — в requirements.txt.
+#
+# Обновить: поправить версии здесь и пересобрать замок:
+#     pip install uv
+#     uv pip compile requirements.in -o requirements.txt --python-version 3.12 --python-platform linux --no-header
+
+# --- Телеграм-бот ---
+aiogram==3.34.0
+aiohttp==3.14.5
+
+# --- Сервер приложения ---
+# Отдаёт только JSON: панель собирается своим образом и раздаётся nginx
+fastapi==0.168.4
+python-multipart==0.0.37
+uvicorn[standard]==0.58.0
+# Шифрование ключей подключений
+cryptography==51.0.1
+# QR-код ссылки с меткой: рисуется в SVG, без Pillow
+qrcode==8.3.1
+
+# Проверка подписи Telegram при входе в панель
+PyJWT[crypto]==2.15.1
+
+# --- Приём платежей ---
+# Официальная библиотека yookassa намеренно не подключена: она
+# синхронная, внутри requests, и на время вызова останавливала бы бота.
+# Клиент пишется на aiohttp.
+
+# --- Выгрузки в Excel ---
+openpyxl==3.1.5
+
+# --- База данных ---
+SQLAlchemy[asyncio]~=2.0.36
+asyncpg==0.32.0
+alembic==1.20.1
+
+# --- Конфигурация ---
+pydantic-settings==2.16.4
+python-dotenv==1.2.4
+
+# --- Часовые пояса внутри slim-образа ---
+tzdata==2026.6

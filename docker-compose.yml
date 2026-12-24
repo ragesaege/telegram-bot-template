@@ -1,0 +1,253 @@
+# Запуск на отдельном сервере, где кроме этого проекта ничего нет.
+# Traefik входит в комплект и сам выпускает сертификат — ставить его
+# заранее не нужно.
+#
+# На сервере этот файл запускает ops/server.sh: установка, обновление,
+# откат, копии. Туда же смотреть, если что-то не поднялось.
+
+# Имя проекта задано явно: иначе Docker берёт его из названия папки,
+# а оно на русском — с таким именем compose откажется запускаться.
+name: tgbot
+
+services:
+  # --- Приём запросов из интернета и сертификаты --------------------------
+  traefik:
+    image: traefik:v3.8
+    container_name: tgbot-traefik
+    restart: unless-stopped
+    command:
+      # Маршруты берутся из файла, а не из меток на контейнерах: так Traefik
+      # обходится без доступа к сокету Docker. Заодно снимается вечная
+      # несовместимость версий Docker API между Traefik и демоном.
+      # Папка, а не файл. Разница не стилистическая: `git pull` заменяет
+      # файл целиком, а не правит на месте, и слежение за старым файлом
+      # после этого следит за тем, чего уже нет. Traefik продолжает
+      # работать по прежним маршрутам, домен уходит не туда, и выглядит
+      # это как «обновление не применилось». Слежение за папкой переживает
+      # замену файла.
+      - "--providers.file.directory=/etc/traefik/dynamic"
+      # Следить за маршрутами, а не читать их один раз при старте.
+      # Без этого правка не действует, пока не перезапустишь Traefik, а
+      # команда обновления его не трогает: сам контейнер не менялся.
+      # Симптом обманчивый — домен отвечает, но ведёт в старое место.
+      - "--providers.file.watch=true"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.websecure.address=:443"
+      - "--entrypoints.web.http.redirections.entryPoint.to=websecure"
+      - "--entrypoints.web.http.redirections.entryPoint.scheme=https"
+      - "--entrypoints.websecure.http.tls=true"
+      - "--entrypoints.websecure.http.tls.certresolver=letsencrypt"
+      - "--entrypoints.websecure.http.tls.domains[0].main=${ADMIN_DOMAIN}"
+      - "--certificatesresolvers.letsencrypt.acme.httpchallenge=true"
+      - "--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web"
+      - "--certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL}"
+      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
+      - "--log.level=INFO"
+      # Панель управления Traefik выключена: наружу ей смотреть незачем
+      - "--api.dashboard=false"
+    # Домены нужны самому Traefik: в traefik/dynamic.yml они подставляются
+    # шаблоном {{ env "ADMIN_DOMAIN" }}, а шаблон читает переменные
+    # ИЗ ОКРУЖЕНИЯ КОНТЕЙНЕРА, не из .env рядом с docker-compose.yml.
+    # Подстановка ${ADMIN_DOMAIN} в command выше — это работа compose,
+    # и внутрь контейнера она ничего не передаёт.
+    #
+    # Без этих строк правило превращается в пустой Host() — имя, с которым
+    # не совпадает ни один запрос. Traefik при этом молчит: он честно
+    # поднимается, выпускает сертификат и отвечает 404, не сообщая, что
+    # маршрут пустой.
+    #
+    # Перечислено поимённо, а не через env_file: Traefik не должен
+    # видеть токен бота, ключи ЮKassa и пароль к базе.
+    environment:
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      # Сокет Docker не нужен: маршруты приходят из файла
+      # Папка целиком, см. комментарий к providers.file.directory выше
+      - ./traefik:/etc/traefik/dynamic:ro
+      - tgbot-certs:/letsencrypt
+    networks:
+      - tgbot
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # --- База данных --------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: tgbot-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8"
+      TZ: ${TZ:-Europe/Moscow}
+    volumes:
+      - tgbot-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Приложение не стартует, пока база не готова принимать запросы
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - tgbot
+    # Порт наружу не открыт: к базе ходят только соседние контейнеры
+
+  # --- Приложение ---------------------------------------------------------
+  # Применяет миграции при старте и принимает уведомления ЮKassa об
+  # оплате. Без него оплаченные доступы не выдаются автоматически,
+  # поэтому его адрес должен быть доступен из интернета.
+  backend:
+    build: ./backend
+    # Своё имя у каждой версии: прошлая остаётся рядом, и откат не ждёт
+    # сборки. APP_VERSION в .env пишет ops/server.sh.
+    image: tgbot-backend:${APP_VERSION:-local}
+    container_name: tgbot-backend
+    restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - >-
+        alembic upgrade head &&
+        exec uvicorn app.api.main:app --host 0.0.0.0 --port 8000
+        --proxy-headers --forwarded-allow-ips='*'
+    env_file:
+      - .env
+    environment:
+      SECRETS_KEY_FILE: /run/secrets/master_key
+    secrets:
+      - master_key
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/health')\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    networks:
+      - tgbot
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # --- Бот ----------------------------------------------------------------
+  # Образ тот же, что у приложения, — отличается только командой.
+  #
+  # Экземпляр строго ОДИН. Второй сломал бы две вещи: Telegram отдаёт
+  # обновления одному опрашивающему (двое начнут их перехватывать друг
+  # у друга), а очередь отправки и ограничитель частоты живут в памяти
+  # процесса — два процесса вместе вышли бы за лимит Telegram и получили
+  # бы 429 на весь бот. Поэтому ни replicas, ни второй контейнер.
+  #
+  # Миграции применяет backend, поэтому бот ждёт именно его готовности,
+  # а не только базы: запущенный раньше, он обращался бы к таблицам,
+  # которых ещё нет.
+  bot:
+    build: ./backend
+    image: tgbot-backend:${APP_VERSION:-local}
+    # Начатые ответы бот доделывает и только потом выходит
+    stop_grace_period: 30s
+    container_name: tgbot-bot
+    restart: unless-stopped
+    command: ["python", "-m", "app.bot.main"]
+    env_file:
+      - .env
+    environment:
+      SECRETS_KEY_FILE: /run/secrets/master_key
+    secrets:
+      - master_key
+    depends_on:
+      postgres:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    networks:
+      - tgbot
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # --- Панель -------------------------------------------------------------
+  # Статика панели и nginx перед ней. Этот же nginx проксирует на backend
+  # уведомления ЮKassa, вход по ссылке из бота и юридические документы:
+  # домен панели служит им всем, и разводить его по двум местам нельзя.
+  admin:
+    build: ./frontend/admin
+    image: tgbot-admin:${APP_VERSION:-local}
+    container_name: tgbot-admin
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - tgbot
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # --- Резервные копии ----------------------------------------------------
+  # Раз в сутки складывает копию в ./backups рядом с проектом. Картинки и
+  # файлы тарифов лежат в базе, поэтому копия базы охватывает и их.
+  # Образ тот же, что у базы: в нём уже есть pg_dump нужной версии.
+  #
+  # Копии лежат на том же диске, что и база: это защита от испорченных
+  # данных, а не от смерти сервера.
+  backup:
+    image: postgres:16-alpine
+    container_name: tgbot-backup
+    restart: unless-stopped
+    env_file:
+      - .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./ops:/ops:ro
+      - ./backups:/backups
+    entrypoint: ["/bin/sh", "/ops/backup.sh"]
+    environment:
+      # pg_dump читает пароль отсюда — иначе он спросит его в терминале
+      # и контейнер будет молча висеть.
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    networks:
+      - tgbot
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+volumes:
+  tgbot-pgdata:   # база данных
+  tgbot-certs:    # сертификаты Let's Encrypt
+
+# Ключ шифрования подключений. Файл создаёт установщик; в базе, в .env и в
+# копиях базы его нет, поэтому украденная копия без него бесполезна.
+secrets:
+  master_key:
+    file: ./secrets/master.key
+
+networks:
+  tgbot:
+    driver: bridge

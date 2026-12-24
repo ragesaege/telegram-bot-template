@@ -1,0 +1,302 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/geist';
+
+/* ==========================================================================
+   Тема панели: цвета, кегль, скругления, тени.
+
+   Значения объявлены через @theme, поэтому Tailwind собирает из них
+   классы: bg-surface, text-muted, border-line и так далее. На страницах
+   нет ни своих цветов, ни размеров в пикселях: чтобы изменить вид панели,
+   достаточно поменять значения здесь. Новое имя кегля, скругления или
+   тени добавляют ещё и в shared/lib/cn.ts.
+   ========================================================================== */
+
+@theme {
+  --color-bg: #ffffff;
+  --color-surface: #ffffff;
+  --color-surface-2: #f6f8fa;
+  /* Подложка переключателя, скелетоны, пустая часть полос */
+  --color-surface-3: #eef1f4;
+  --color-line: #e6e9ee;
+  --color-line-soft: #f0f2f5;
+  /* Рамки полей и кнопок */
+  --color-line-strong: #dde1e7;
+
+  --color-nav-hover: #eceef2;
+  /* Строка списка под указателем */
+  --color-row-hover: #f7f8fa;
+
+  --color-ink: #1a1f36;
+  --color-text-2: #4b5567;
+  --color-muted: #687385;
+  /* Только плейсхолдеры и выключенные элементы. */
+  --color-faint: #8792a2;
+
+  /* Акцент панели. Поменяете здесь — изменится везде. */
+  --color-accent: #4f46e5;
+  /* Текст на бледной подложке акцента */
+  --color-accent-ink: #4338ca;
+  --color-accent-hover: #4338ca;
+  --color-accent-soft: #e4e6fc;
+
+  --color-ok: #1a6b3c;
+  --color-ok-bg: #e3f4e9;
+  --color-warn: #8a5300;
+  --color-warn-bg: #fcf0da;
+  --color-err: #a3262b;
+  --color-err-bg: #fce8e8;
+
+  /* Ряды графика. Синий и янтарный различимы и при дальтонизме. */
+  --color-chart-1: #4f46e5;
+  --color-chart-2: #c98a1a;
+
+  /* Затемнение под окном и под картинкой на весь экран */
+  --color-scrim: rgba(26, 31, 54, 0.32);
+  --color-scrim-strong: rgba(14, 17, 28, 0.88);
+
+  /* Цвета Telegram: значок и макет телефона. С палитрой панели не связаны. */
+  --color-tg: #2aa1da;
+  --color-tg-link: #3a88d3;
+  --color-tg-muted: #8a8a8e;
+  --color-tg-hint: #a0a0a5;
+  --color-tg-line: #e3e3e8;
+  --color-tg-screen: #e6ebee;
+  --color-tg-chat: #cfe0c3;
+  --color-tg-case: #1c1c1e;
+
+  /* Шкала кегля. Размер берут отсюда (text-xs, text-caption…) или из ролей
+     ниже (t-card, t-caption…). */
+  --text-tiny: 10px;
+  --text-tiny--line-height: 16px;
+  --text-micro: 11px;
+  --text-micro--line-height: 14px;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-caption: 13px;
+  --text-caption--line-height: 18px;
+  --text-sm: 14px;
+  --text-sm--line-height: 21px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 17px;
+  --text-lg--line-height: 24px;
+  --text-xl: 20px;
+  --text-xl--line-height: 26px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 32px;
+  --text-3xl--line-height: 36px;
+
+  --radius-card: 12px;
+  --radius-control: 7px;
+  --radius-badge: 5px;
+
+  --shadow-seg: 0 1px 2px rgba(16, 24, 40, 0.14);
+  --shadow-pop: 0 10px 32px rgba(16, 24, 40, 0.16), 0 0 0 1px rgba(16, 24, 40, 0.06);
+
+  --spacing-sidebar: 240px;
+
+  --font-sans: 'Geist Variable', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  body {
+    @apply bg-bg text-ink font-sans text-sm antialiased;
+    /* Числа не «плывут» при смене значения */
+    font-variant-numeric: tabular-nums;
+    /* Длинная ссылка или адрес почты не должны распирать страницу вбок:
+       на телефоне одна такая строка ломает всю раскладку. */
+    overflow-wrap: break-word;
+  }
+
+  button {
+    @apply cursor-pointer;
+    font: inherit;
+    color: inherit;
+  }
+
+  input,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    @apply text-faint;
+  }
+
+  /* Фокус видимый всегда: это и доступность, и признак аккуратной работы. */
+  :focus-visible {
+    @apply outline-accent outline-2 outline-offset-2;
+  }
+
+  /* Рамку поля рисует обёртка, поэтому и фокус показывает она */
+  .border-line-strong:has(> input:focus, > textarea:focus) {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 3px var(--color-accent-soft);
+  }
+
+  /* Поля не меньше 16 точек: при меньшем размере Safari на iPhone
+     приближает страницу от касания и обратно уже не отъезжает. */
+  @media (max-width: 680px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
+}
+
+@layer utilities {
+  /* Числа в таблицах не должны «плыть» при смене значения. */
+  .tnum {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ==========================================================================
+   Типографика.
+
+   Классы — словарь ролей текста, а не набор размеров. «Заголовок
+   карточки» переживёт смену кегля, а text-base font-medium в тридцати
+   местах — нет.
+   ========================================================================== */
+
+@layer components {
+  .t-page {
+    @apply text-[30px] leading-9 tracking-[-0.02em];
+    font-weight: 650;
+  }
+
+  @media (max-width: 680px) {
+    .t-page {
+      @apply text-2xl;
+    }
+  }
+
+  .t-section {
+    @apply text-[22px] leading-7 tracking-[-0.01em];
+    font-weight: 650;
+  }
+
+  /* Заголовок блока на странице: «По дням», «Платежи» */
+  .t-heading {
+    @apply text-lg font-semibold;
+  }
+
+  /* Заголовок внутри карточки */
+  .t-card {
+    @apply text-base font-semibold;
+  }
+
+  /* Название пункта: строка списка, вариант, раскрывающийся блок */
+  .t-label {
+    @apply text-sm font-medium;
+  }
+
+  .t-body {
+    @apply text-sm leading-[22px];
+  }
+
+  .t-caption {
+    @apply text-muted text-caption;
+  }
+
+  .t-over {
+    @apply text-muted text-xs font-semibold tracking-[0.04em] uppercase;
+  }
+
+  .t-num {
+    @apply text-2xl font-semibold tracking-[-0.01em];
+  }
+
+  .t-mono {
+    @apply font-mono text-caption;
+  }
+}
+
+/* ==========================================================================
+   Текст статьи справки.
+
+   Разметка приходит с сервера готовой (app/admin/help_topics.py): абзацы,
+   списки, выделения. Классов Tailwind в ней нет и быть не может — она
+   пишется на Python, — поэтому оформление задаётся здесь, по тегам внутри
+   одного контейнера. Наружу эти правила не протекают: всё вложено
+   в .help-body.
+   ========================================================================== */
+
+@layer components {
+  .help-body {
+    @apply text-sm leading-[22px];
+  }
+
+  .help-body p {
+    @apply mb-2.5 last:mb-0;
+  }
+
+  .help-body ul,
+  .help-body ol {
+    @apply mb-2.5 flex flex-col gap-1.5 pl-5 last:mb-0;
+  }
+
+  .help-body ul {
+    @apply list-disc;
+  }
+
+  .help-body ol {
+    @apply list-decimal;
+  }
+
+  .help-body li::marker {
+    @apply text-faint;
+  }
+
+  .help-body b,
+  .help-body strong {
+    @apply font-semibold;
+  }
+
+  .help-body a {
+    @apply text-accent underline underline-offset-2;
+  }
+
+  .help-body code {
+    @apply bg-surface-2 rounded px-1 py-0.5 font-mono text-xs;
+  }
+
+  /* Пояснения мелким шрифтом */
+  .help-body .small {
+    @apply text-caption;
+  }
+
+  .help-body .muted {
+    @apply text-muted;
+  }
+}
+
+/* Фон чата в макете телефона */
+.tg-wallpaper {
+  background-color: var(--color-tg-chat);
+  background-image:
+    radial-gradient(circle at 20% 20%, rgb(255 255 255 / 0.35) 0 2px, transparent 3px),
+    radial-gradient(circle at 70% 60%, rgb(255 255 255 / 0.25) 0 2px, transparent 3px);
+  background-size:
+    38px 38px,
+    52px 52px;
+}
+
+/* Ключ в поле ввода виден точками, но это не type="password": браузер
+   предложил бы сохранить его как пароль от сайта. */
+.secret {
+  -webkit-text-security: disc;
+}
+.secret::placeholder {
+  -webkit-text-security: none;
+}
